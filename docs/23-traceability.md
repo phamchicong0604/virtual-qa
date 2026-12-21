@@ -4,7 +4,7 @@
 
 | Epic | Story | Yêu cầu | Thiết kế | Module dự kiến | Ca | Hiện trạng |
 |---|---|---|---|---|---|---|
-| E01 | US-01.01 | FR-01 NFR-01 | [Bảo mật và cô lập](18-security.md) | identity | AT-01 | Thiết kế |
+| E01 | US-01.01 | FR-01 NFR-01 | [Bảo mật và cô lập](18-security.md) | [identity](../src/identity.rs), [router](../src/router.rs), [test](../tests/identity.rs) | AT-01 | Đang triển khai trên `feat/US-01.01-workspace-identity`, chưa chạy `cargo test` |
 | E02 | US-02.01 | FR-02 | [Chuyển tài liệu thành tri thức](13-knowledge.md) | ingestion | AT-02 | Thiết kế |
 | E02 | US-02.02 | FR-03 | [Chuyển tài liệu thành tri thức](13-knowledge.md) | approval | AT-03 | Thiết kế |
 | E03 | US-03.01 | FR-04 | [Điều hướng tri thức](12-router.md) | session | AT-04 | Thiết kế |
