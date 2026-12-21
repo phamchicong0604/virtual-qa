@@ -206,7 +206,8 @@ fn at01_artifact_access_checks_workspace_and_separate_permission_before_store() 
     assert_eq!(spy.calls.get(), 1);
 
     // ReadSource scope cannot be reused to read artifacts.
-    let read_source_scope = authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadSource).unwrap();
+    let read_source_scope =
+        authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadSource).unwrap();
     assert_eq!(
         fetch_artifact_with_scope(&f.workspaces, &spy, &read_source_scope, &f.art_a),
         Err(AuthError::Denied(DenialReason::MissingArtifactPermission))
@@ -361,4 +362,145 @@ fn infrastructure_error_is_distinct_from_authorization_denial() {
 
     let err = route_authorized(&failing, &actor, &project, &release, "login").unwrap_err();
     assert!(matches!(err, AuthError::Infrastructure(_)));
+    assert!(err.to_string().contains("infrastructure error"));
+}
+
+#[test]
+fn workspace_store_and_scope_edge_cases_fail_closed() {
+    let mut f = setup();
+    let unknown = ProjectId::new("OTHER").unwrap();
+    let outsider = ActorId::new("outsider").unwrap();
+
+    // register_project is idempotent and does not reset an incremented revision.
+    let before = f.workspaces.workspace_revision(&f.demo_a).unwrap().unwrap();
+    assert_eq!(
+        f.workspaces.register_project(f.demo_a.clone()).unwrap(),
+        before
+    );
+
+    // Granting or revoking on an unknown project or non-member fails closed.
+    assert_eq!(
+        f.workspaces
+            .grant_membership(unknown.clone(), outsider.clone(), Role::Qa, true, false),
+        Err(AuthError::Denied(DenialReason::UnknownProject))
+    );
+    assert_eq!(
+        f.workspaces.revoke_membership(&unknown, &f.qa_a),
+        Err(AuthError::Denied(DenialReason::UnknownProject))
+    );
+    assert_eq!(
+        f.workspaces.revoke_membership(&f.demo_a, &outsider),
+        Err(AuthError::Denied(DenialReason::NotMember))
+    );
+
+    // Scope getters reflect exact authorized identity and revision metadata.
+    let scope = authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadSource).unwrap();
+    assert_eq!(scope.actor_id(), &f.qa_a);
+    assert_eq!(scope.project_id(), &f.demo_a);
+    assert_eq!(scope.role(), Role::Qa);
+    assert_eq!(scope.action(), Action::ReadSource);
+    assert_eq!(scope.workspace_revision(), before);
+    assert!(scope.membership_revision() <= before);
+
+    // verify_scope fails closed if workspace or membership disappears from store.
+    let empty_store = InMemoryWorkspaceStore::new();
+    assert_eq!(
+        verify_scope(&empty_store, &scope),
+        Err(AuthError::Denied(DenialReason::UnknownProject))
+    );
+    let mut project_only_store = InMemoryWorkspaceStore::new();
+    project_only_store
+        .register_project(f.demo_a.clone())
+        .unwrap();
+    assert_eq!(
+        verify_scope(&project_only_store, &scope),
+        Err(AuthError::Denied(DenialReason::NotMember))
+    );
+}
+
+#[test]
+fn cache_hit_blocked_not_cached_and_wrong_scope_action_rejected() {
+    let f = setup();
+    let mut cache = ScopedCache::new();
+
+    // First call populates cache; second call returns the cached value.
+    let first =
+        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r1, "login").unwrap();
+    let second =
+        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r1, "LOGIN").unwrap();
+    assert_eq!(first, second);
+    assert!(matches!(second, Decision::Ready(_)));
+
+    // Missing rule returns Blocked and is not stored in cache.
+    let blocked =
+        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r2, "login").unwrap();
+    assert!(matches!(blocked, Decision::Blocked { .. }));
+    assert_eq!(
+        cache
+            .get_for_actor(&f.workspaces, &f.qa_a, &f.demo_a, &f.r2, "login")
+            .unwrap(),
+        None
+    );
+
+    // Non-ReadSource scope cannot read or populate the source cache.
+    let art_scope = authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadArtifact).unwrap();
+    assert_eq!(
+        cache.insert(
+            &f.workspaces,
+            &art_scope,
+            &f.r1,
+            "login",
+            "should-not-store".to_owned(),
+        ),
+        Err(AuthError::Denied(DenialReason::MissingSourcePermission))
+    );
+    assert_eq!(
+        cache.get(&f.workspaces, &art_scope, &f.r1, "login"),
+        Err(AuthError::Denied(DenialReason::MissingSourcePermission))
+    );
+
+    // Authorized lookup for a missing artifact returns Ok(None).
+    let missing_art = ArtifactId::new("art-missing").unwrap();
+    assert_eq!(
+        fetch_artifact(&f.workspaces, &f.artifacts, &f.qa_a, &f.demo_a, &missing_art).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn admin_explicit_read_override_and_display_messages_work_without_leakage() {
+    let mut f = setup();
+
+    // Grant Admin explicit source and artifact read permissions.
+    f.workspaces
+        .grant_membership(f.demo_a.clone(), f.admin_a.clone(), Role::Admin, true, true)
+        .unwrap();
+    assert!(authorize(&f.workspaces, &f.admin_a, &f.demo_a, Action::ReadSource).is_ok());
+    assert_eq!(
+        fetch_artifact(&f.workspaces, &f.artifacts, &f.admin_a, &f.demo_a, &f.art_a).unwrap(),
+        Some(b"fixture-image-a".to_vec())
+    );
+
+    // Revoked membership rejects directly via Membership::allows.
+    let revoked = f.workspaces.revoke_membership(&f.demo_a, &f.admin_a).unwrap();
+    assert_eq!(revoked.allows(Action::ReadSource), Err(DenialReason::Revoked));
+
+    // Verify Display implementations emit concise, non-sensitive strings.
+    assert_eq!(f.demo_a.to_string(), "DEMO_A");
+    for reason in [
+        DenialReason::UnknownProject,
+        DenialReason::NotMember,
+        DenialReason::Revoked,
+        DenialReason::MissingSourcePermission,
+        DenialReason::MissingArtifactPermission,
+        DenialReason::MissingActionPermission,
+        DenialReason::StaleRevision,
+    ] {
+        let msg = AuthError::Denied(reason).to_string();
+        assert!(msg.starts_with("access denied:"));
+        assert!(!msg.contains("fixture-a#1"));
+        assert!(!msg.contains("fixture-b#1"));
+    }
+    let invalid = AuthError::InvalidInput("blank id".to_owned());
+    assert_eq!(invalid.to_string(), "invalid input: blank id");
 }
