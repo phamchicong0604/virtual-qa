@@ -1,0 +1,6 @@
+project	release	feature	id	kind	status	source	text
+DEMO_A	r1	login	R1	rule	active	fixture-a#1	Sai mật khẩu hiển thị Invalid credentials
+DEMO_A	r1	login	S1	skill	active	negative@1	Kiểm tra trường hợp nhập sai mật khẩu
+DEMO_A	r1	login	R0	rule	retired	demo-old#1	Quy tắc cũ
+DEMO_A	r2	login	R2	rule	draft	fixture-a#2	Đề xuất đang chờ duyệt
+DEMO_B	r1	login	C1	rule	active	fixture-b#1	Sai mật khẩu hiển thị Access denied
