@@ -8,4 +8,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/check.py
+      - run: rustup component add rustfmt clippy llvm-tools-preview
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --offline -- -D warnings
       - run: cargo test --offline
+      - name: Measure test coverage
+        run: |
+          cargo install --locked cargo-llvm-cov
+          cargo llvm-cov --offline --all-targets --summary-only

@@ -30,4 +30,4 @@ cargo clippy --all-targets --offline -- -D warnings
 cargo test --offline
 ```
 
-Cần cài rustfmt và clippy trước khi dùng. Đây là mục tiêu review. CI hiện tại chỉ chạy kiểm tra Python và cargo test. Báo rõ lệnh chưa chạy khi thiếu công cụ.
+Cần cài rustfmt, clippy và llvm-tools-preview trước khi dùng. Đây là mục tiêu review. Workflow CI chạy kiểm tra Python, rustfmt, clippy, cargo test và báo cáo coverage với cargo-llvm-cov. Báo rõ lệnh chưa chạy khi thiếu công cụ.
