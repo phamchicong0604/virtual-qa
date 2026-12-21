@@ -125,7 +125,10 @@ fn id_types_reject_blank_and_padded_values() {
         ReleaseId::new(" r1"),
         Err(AuthError::InvalidInput(_))
     ));
-    assert!(matches!(RunId::new("run "), Err(AuthError::InvalidInput(_))));
+    assert!(matches!(
+        RunId::new("run "),
+        Err(AuthError::InvalidInput(_))
+    ));
     assert!(matches!(
         ArtifactId::new("\t"),
         Err(AuthError::InvalidInput(_))
@@ -138,8 +141,24 @@ fn at01_cross_workspace_query_and_warm_cache_are_denied_without_leakage() {
     let mut cache = ScopedCache::new();
 
     // Both DEMO_A and DEMO_B define feature "login" on release r1.
-    let a = route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r1, "login").unwrap();
-    let b = route_cached(&f.workspaces, &mut cache, &f.qa_b, &f.demo_b, &f.r1, "login").unwrap();
+    let a = route_cached(
+        &f.workspaces,
+        &mut cache,
+        &f.qa_a,
+        &f.demo_a,
+        &f.r1,
+        "login",
+    )
+    .unwrap();
+    let b = route_cached(
+        &f.workspaces,
+        &mut cache,
+        &f.qa_b,
+        &f.demo_b,
+        &f.r1,
+        "login",
+    )
+    .unwrap();
     match a {
         Decision::Ready(text) => {
             assert!(text.contains("fixture-a#1"));
@@ -156,8 +175,15 @@ fn at01_cross_workspace_query_and_warm_cache_are_denied_without_leakage() {
     }
 
     // DEMO_A QA querying DEMO_B (even with warm cache) is denied with no DEMO_B content leaked.
-    let err = route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_b, &f.r1, "login")
-        .unwrap_err();
+    let err = route_cached(
+        &f.workspaces,
+        &mut cache,
+        &f.qa_a,
+        &f.demo_b,
+        &f.r1,
+        "login",
+    )
+    .unwrap_err();
     assert_eq!(err, AuthError::Denied(DenialReason::NotMember));
     let rendered = err.to_string();
     assert!(!rendered.contains("fixture-b#1"));
@@ -226,8 +252,7 @@ fn at01_revocation_mid_session_invalidates_scope_cache_and_artifact_reads() {
 
     let old_source_scope =
         authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadSource).unwrap();
-    let old_art_scope =
-        authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadArtifact).unwrap();
+    let old_art_scope = authorize(&f.workspaces, &f.qa_a, &f.demo_a, Action::ReadArtifact).unwrap();
 
     // Warm cache before revocation.
     cache
@@ -262,7 +287,14 @@ fn at01_revocation_mid_session_invalidates_scope_cache_and_artifact_reads() {
         Err(AuthError::Denied(DenialReason::Revoked))
     );
     assert_eq!(
-        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r1, "login"),
+        route_cached(
+            &f.workspaces,
+            &mut cache,
+            &f.qa_a,
+            &f.demo_a,
+            &f.r1,
+            "login"
+        ),
         Err(AuthError::Denied(DenialReason::Revoked))
     );
     assert_eq!(
@@ -316,7 +348,13 @@ fn role_matrix_matches_security_policy() {
     // QA Lead approves plans/skills and cancels scoped runs.
     assert!(authorize(&f.workspaces, &f.qa_lead_a, &f.demo_a, Action::ApprovePlan).is_ok());
     assert!(authorize(&f.workspaces, &f.qa_lead_a, &f.demo_a, Action::ApproveSkill).is_ok());
-    assert!(authorize(&f.workspaces, &f.qa_lead_a, &f.demo_a, Action::CancelScopedRun).is_ok());
+    assert!(authorize(
+        &f.workspaces,
+        &f.qa_lead_a,
+        &f.demo_a,
+        Action::CancelScopedRun
+    )
+    .is_ok());
     assert_eq!(
         authorize(&f.workspaces, &f.qa_lead_a, &f.demo_a, Action::ConfirmRule),
         Err(AuthError::Denied(DenialReason::MissingActionPermission))
@@ -334,8 +372,20 @@ fn role_matrix_matches_security_policy() {
     );
 
     // Admin manages workspaces and emergency cancels, but lacks default source/artifact read.
-    assert!(authorize(&f.workspaces, &f.admin_a, &f.demo_a, Action::ManageWorkspace).is_ok());
-    assert!(authorize(&f.workspaces, &f.admin_a, &f.demo_a, Action::EmergencyCancel).is_ok());
+    assert!(authorize(
+        &f.workspaces,
+        &f.admin_a,
+        &f.demo_a,
+        Action::ManageWorkspace
+    )
+    .is_ok());
+    assert!(authorize(
+        &f.workspaces,
+        &f.admin_a,
+        &f.demo_a,
+        Action::EmergencyCancel
+    )
+    .is_ok());
     assert_eq!(
         authorize(&f.workspaces, &f.admin_a, &f.demo_a, Action::ReadSource),
         Err(AuthError::Denied(DenialReason::MissingSourcePermission))
@@ -424,16 +474,37 @@ fn cache_hit_blocked_not_cached_and_wrong_scope_action_rejected() {
     let mut cache = ScopedCache::new();
 
     // First call populates cache; second call returns the cached value.
-    let first =
-        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r1, "login").unwrap();
-    let second =
-        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r1, "LOGIN").unwrap();
+    let first = route_cached(
+        &f.workspaces,
+        &mut cache,
+        &f.qa_a,
+        &f.demo_a,
+        &f.r1,
+        "login",
+    )
+    .unwrap();
+    let second = route_cached(
+        &f.workspaces,
+        &mut cache,
+        &f.qa_a,
+        &f.demo_a,
+        &f.r1,
+        "LOGIN",
+    )
+    .unwrap();
     assert_eq!(first, second);
     assert!(matches!(second, Decision::Ready(_)));
 
     // Missing rule returns Blocked and is not stored in cache.
-    let blocked =
-        route_cached(&f.workspaces, &mut cache, &f.qa_a, &f.demo_a, &f.r2, "login").unwrap();
+    let blocked = route_cached(
+        &f.workspaces,
+        &mut cache,
+        &f.qa_a,
+        &f.demo_a,
+        &f.r2,
+        "login",
+    )
+    .unwrap();
     assert!(matches!(blocked, Decision::Blocked { .. }));
     assert_eq!(
         cache
@@ -462,7 +533,14 @@ fn cache_hit_blocked_not_cached_and_wrong_scope_action_rejected() {
     // Authorized lookup for a missing artifact returns Ok(None).
     let missing_art = ArtifactId::new("art-missing").unwrap();
     assert_eq!(
-        fetch_artifact(&f.workspaces, &f.artifacts, &f.qa_a, &f.demo_a, &missing_art).unwrap(),
+        fetch_artifact(
+            &f.workspaces,
+            &f.artifacts,
+            &f.qa_a,
+            &f.demo_a,
+            &missing_art
+        )
+        .unwrap(),
         None
     );
 }
@@ -482,8 +560,14 @@ fn admin_explicit_read_override_and_display_messages_work_without_leakage() {
     );
 
     // Revoked membership rejects directly via Membership::allows.
-    let revoked = f.workspaces.revoke_membership(&f.demo_a, &f.admin_a).unwrap();
-    assert_eq!(revoked.allows(Action::ReadSource), Err(DenialReason::Revoked));
+    let revoked = f
+        .workspaces
+        .revoke_membership(&f.demo_a, &f.admin_a)
+        .unwrap();
+    assert_eq!(
+        revoked.allows(Action::ReadSource),
+        Err(DenialReason::Revoked)
+    );
 
     // Verify Display implementations emit concise, non-sensitive strings.
     assert_eq!(f.demo_a.to_string(), "DEMO_A");

@@ -360,9 +360,7 @@ pub fn verify_scope(store: &dyn MembershipStore, scope: &Scope) -> Result<(), Au
     {
         return Err(AuthError::Denied(DenialReason::StaleRevision));
     }
-    membership
-        .allows(scope.action())
-        .map_err(AuthError::Denied)
+    membership.allows(scope.action()).map_err(AuthError::Denied)
 }
 
 /// Artifact storage trait accessed only with an authorized [`Scope`].
