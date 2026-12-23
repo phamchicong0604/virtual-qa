@@ -519,8 +519,7 @@ fn classify_line(trimmed: &str) -> NodeKind {
         || cleaned.starts_with("ràng buộc:")
         || (cleaned.starts_with("khi ")
             && (cleaned.contains("hiển thị") || cleaned.contains("phải")))
-        || (cleaned.starts_with("if ")
-            && (cleaned.contains("display") || cleaned.contains("must")))
+        || (cleaned.starts_with("if ") && (cleaned.contains("display") || cleaned.contains("must")))
     {
         return NodeKind::Rule;
     }
@@ -659,7 +658,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
     padded.extend_from_slice(&bit_len.to_be_bytes());
 
     let mut w = [0u32; 64];
-    for chunk in padded.chunks_exact(64) {
+    for chunk in padded.as_chunks::<64>().0 {
         for (i, word) in w.iter_mut().take(16).enumerate() {
             let start = i * 4;
             *word = u32::from_be_bytes([
